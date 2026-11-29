@@ -2,6 +2,15 @@
 
 import { icon } from './icons.js';
 import { isPalm } from '../palm.js';
+import { usingKeyboard } from '../keynav.js';
+
+// Nach dem Schließen per Tastatur den Fokus dorthin zurück, wo er vorher war
+function restoreFocus(opener, box) {
+  if (!usingKeyboard() || !opener || !opener.isConnected || opener === document.body) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a.isConnected && !(box && box.contains(a))) return;
+  try { opener.focus({ preventScroll: true }); } catch {}
+}
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -65,6 +74,7 @@ export function popover(anchor, content, opts = {}) {
   placeNear(el, anchor, opts);
   // Für Bewegungen von außen (z. B. Mathe-Tastatur scrollt den Eintrag)
   el._reposition = () => placeNear(el, anchor, opts);
+  const opener = document.activeElement;
   let closed = false;
   const onDown = (e) => {
     if (el.contains(e.target)) return;
@@ -109,6 +119,7 @@ export function popover(anchor, content, opts = {}) {
       const i = openPopovers.indexOf(api);
       if (i >= 0) openPopovers.splice(i, 1);
       opts.onClose && opts.onClose();
+      setTimeout(() => restoreFocus(opener, el), 0);
     },
     reposition() { placeNear(el, anchor, opts); },
     get closed() { return closed; }
@@ -185,7 +196,8 @@ export function menu(anchor, items, opts = {}) {
   document.addEventListener('keydown', onKey, true);
   const origClose = pop.close;
   pop.close = () => { document.removeEventListener('keydown', onKey, true); origClose(); };
-  if (opts.focusFirst) setActive(0);
+  // Per Tastatur geöffnet: gleich den ersten Eintrag markieren
+  if (opts.focusFirst || usingKeyboard()) setActive(entries.findIndex(e => !e.item.disabled));
   return pop;
 }
 
@@ -223,6 +235,7 @@ export function dialog({ title, description, body, actions = [], class: cls = ''
     box.append(foot);
   }
   overlay.append(box);
+  const opener = document.activeElement;
   document.body.append(overlay);
   let resolve;
   const done = new Promise(r => { resolve = r; });
@@ -246,6 +259,7 @@ export function dialog({ title, description, body, actions = [], class: cls = ''
       overlay.remove();
       onClose && onClose(v);
       resolve(v);
+      setTimeout(() => restoreFocus(opener, overlay), 0);
     }
   };
   setTimeout(() => {

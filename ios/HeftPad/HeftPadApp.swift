@@ -11,6 +11,52 @@ import UniformTypeIdentifiers
 struct HeftPadApp: App {
     var body: some Scene {
         WindowGroup { RootView() }
+            .commands { HeftCommands() }
+    }
+}
+
+// Tastenkürzel der App. Sie stehen in der Menüleiste und in der Übersicht, die
+// beim Gedrückthalten von ⌘ erscheint, und gehen als „menu“-Ereignis an die
+// Oberfläche – genau wie die Menübefehle am Mac (App.command in app.js).
+extension Notification.Name {
+    static let heftCommand = Notification.Name("HeftCommand")
+}
+
+struct HeftCommands: Commands {
+    private func item(_ title: String, _ cmd: String, _ key: KeyEquivalent, _ mods: EventModifiers = .command) -> some View {
+        Button(title) { NotificationCenter.default.post(name: .heftCommand, object: nil, userInfo: ["cmd": cmd]) }
+            .keyboardShortcut(key, modifiers: mods)
+    }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            item("Neuer Eintrag", "newNote", "n")
+            item("Neuer Ordner", "newFolder", "n", [.command, .shift])
+            item("Suchen …", "search", "o")
+            Divider()
+            item("Arbeitsblatt importieren …", "importPDF", "i", [.command, .shift])
+            Button("Arbeitsblatt scannen") { NotificationCenter.default.post(name: .heftCommand, object: nil, userInfo: ["cmd": "scan"]) }
+            Divider()
+            item("Als PDF ablegen", "companion", "p", [.command, .shift])
+            item("Drucken …", "print", "p")
+        }
+        CommandGroup(replacing: .undoRedo) {
+            item("Widerrufen", "undo", "z")
+            item("Wiederholen", "redo", "z", [.command, .shift])
+        }
+        CommandGroup(replacing: .appSettings) {
+            item("Einstellungen …", "settings", ",")
+        }
+        CommandGroup(before: .toolbar) {
+            item("Seitenleiste ein/aus", "toggleSidebar", "\\")
+            item("Modus: Schreiben ↔ Blöcke", "toggleMode", "m", [.command, .shift])
+        }
+        CommandMenu("Gehe zu") {
+            item("Startseite", "home", "0")
+            item("Seitenleiste", "focusSidebar", "1")
+            item("Inhalt", "focusContent", "2")
+            item("Kopfzeile", "focusTopbar", "3")
+        }
     }
 }
 
@@ -53,6 +99,7 @@ struct SetupView: View {
                 Label("Ordner „Heft“ auswählen", systemImage: "folder.badge.plus").font(.headline).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
             if let problem {
                 Text(problem).foregroundStyle(.red).font(.callout)
             }

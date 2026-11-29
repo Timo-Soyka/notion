@@ -72,9 +72,35 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.checkMirror() }
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(dttgDone(_:)), name: DTTGSync.doneNotification, object: nil)
+        // Tastenkürzel aus dem App-Menü (HeftCommands) an die Oberfläche
+        NotificationCenter.default.addObserver(self, selector: #selector(menuCommand(_:)), name: .heftCommand, object: nil)
         #if DEBUG
         DebugHooks.start(controller: self)
         #endif
+    }
+
+    @objc private func menuCommand(_ note: Notification) {
+        guard let cmd = note.userInfo?["cmd"] as? String else { return }
+        // Tastatureingaben sollen danach wieder bei der Oberfläche ankommen
+        // (nicht beim zuletzt angetippten Arbeitsblatt)
+        if !cmd.hasPrefix("undo") && !cmd.hasPrefix("redo") { focusWeb() }
+        emit("menu", ["cmd": cmd])
+    }
+
+    /// Hardware-Tastatur: Tasten gehen an die Web-Ansicht, auch ohne vorheriges Antippen
+    func focusWeb() {
+        guard let webView, presentedViewController == nil else { return }
+        if let r = UIResponder.heftCurrentFirstResponder() {
+            // Schon in der Web-Ansicht – oder ein eigenes Textfeld der App hat gerade die Tastatur
+            if r === webView || isInWebView(r) || r is UITextInput { return }
+        }
+        webView.becomeFirstResponder()
+    }
+
+    private func isInWebView(_ r: UIResponder) -> Bool {
+        var v = r as? UIView
+        while let x = v { if x === webView { return true }; v = x.superview }
+        return false
     }
 
     @objc private func becameActive() {
@@ -156,6 +182,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         e.saveNow()
         e.removeFromSuperview()
         pdfEditor = nil
+        focusWeb()
     }
 
     func setPDFRect(_ rect: CGRect) { pdfEditor?.frame = frame(for: rect) }
@@ -182,6 +209,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         guard let o = overlay else { return }
         o.detach()
         overlay = nil
+        focusWeb()
     }
 
     func setOverlayRect(_ rect: CGRect) {
@@ -234,9 +262,10 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         emit("pen-mode", ["blocks": on])
     }
 
-    // Seite neu geladen: wieder schreiben
+    // Seite neu geladen: wieder schreiben, Tastatur-Fokus in die Oberfläche
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if penBlocks { setPenBlocks(false) }
+        focusWeb()
     }
 
     // Links nach außen im Browser öffnen, heft:// bleibt in der App
@@ -361,3 +390,14 @@ enum DebugHooks {
     }
 }
 #endif
+
+// Aktuellen Ersthelfer finden (für focusWeb)
+extension UIResponder {
+    private static weak var heftFound: UIResponder?
+    static func heftCurrentFirstResponder() -> UIResponder? {
+        heftFound = nil
+        UIApplication.shared.sendAction(#selector(heftReport), to: nil, from: nil, for: nil)
+        return heftFound
+    }
+    @objc private func heftReport() { UIResponder.heftFound = self }
+}

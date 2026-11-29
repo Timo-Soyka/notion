@@ -501,3 +501,5 @@ html.ipad .atom-view, html.ipad .math-view, html.ipad .img-frame, html.ipad .blk
 }
 /* Platz unter dem Eintrag, damit die Formel über der Tastatur bleibt */
 body.mathkbd-open .view { padding-bottom: calc(var(--mk-h, 300px) + 40px); }
+/* Tastatur: Knöpfe der fokussierten Zeile zeigen */
+html.kb-nav .tree-row:focus .row-actions { display: flex; }

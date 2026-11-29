@@ -19,6 +19,7 @@ import { filingDialog } from './filing.js';
 import { FileView } from './fileview.js';
 import { pickDocument } from './linkpicker.js';
 import { iconFor } from '../core/filetypes.js';
+import { focusRegion } from '../keynav.js';
 
 export class App {
   constructor(root) {
@@ -141,13 +142,21 @@ export class App {
       const hasTextSel = !window.getSelection().isCollapsed;
       if (k === 'k' && !e.shiftKey && !(inEditable && hasTextSel)) { e.preventDefault(); this.openPalette(); return; }
       if (k === 'o' && !e.shiftKey) { e.preventDefault(); this.openPalette(); return; }
-      if (!isNative) {
-        // Im Browser gibt es kein Mac-Menü – dieselben Kürzel hier
-        if (k === 'n' && !e.shiftKey) { e.preventDefault(); this.newNote(); }
-        else if (k === 'n' && e.shiftKey) { e.preventDefault(); this.newFolder(); }
-        else if (e.key === '\\') { e.preventDefault(); this.toggleSidebar(); }
-        else if (k === ',') { e.preventDefault(); this.openSettings(); }
-        else if (k === 'p' && e.shiftKey) { e.preventDefault(); this.exportCompanion(); }
+      // Bereiche und Modus: in keinem Mac-Menü, darum überall hier
+      if (!e.shiftKey && !e.altKey && /^Digit[0-3]$/.test(e.code)) { e.preventDefault(); this.command(['home', 'focusSidebar', 'focusContent', 'focusTopbar'][Number(e.code.slice(5))]); return; }
+      if (k === 'm' && e.shiftKey && !e.altKey) { e.preventDefault(); this.command('toggleMode'); return; }
+      if (!isNative || isPad) {
+        // Im Browser gibt es kein Mac-Menü – dieselben Kürzel hier. Auf dem iPad
+        // stehen sie im Menü der App (⌘ gedrückt halten); kommt die Taste trotzdem
+        // bei der Web-Ansicht an, gilt sie hier.
+        if (e.altKey) return;
+        let cmd = null;
+        if (k === 'n') cmd = e.shiftKey ? 'newFolder' : 'newNote';
+        else if (e.key === '\\' && !e.shiftKey) cmd = 'toggleSidebar';
+        else if (k === ',' && !e.shiftKey) cmd = 'settings';
+        else if (k === 'p' && e.shiftKey) cmd = 'companion';
+        else if (k === 'i' && e.shiftKey) cmd = 'importPDF';
+        if (cmd) { e.preventDefault(); this.command(cmd); }
       }
     });
   }
@@ -192,6 +201,18 @@ export class App {
         return;
       }
       case 'home': return this.showHome();
+      // Tastaturbedienung: Fokus in einen Bereich, Modus im Eintrag wechseln
+      case 'focusSidebar':
+        if (this.sidebar.el.classList.contains('collapsed')) { this.toggleSidebar(); setTimeout(() => focusRegion('sidebar'), 220); return; }
+        return focusRegion('sidebar');
+      case 'focusContent': return focusRegion('content') || focusRegion('topbar');
+      case 'focusTopbar': return focusRegion('topbar');
+      case 'toggleMode': {
+        // Schreiben ↔ Blöcke (iPad); der Knopf unten in der Mitte schaltet samt Scribble
+        const badge = document.querySelector('.pen-mode-badge');
+        if (badge) badge.click();
+        return;
+      }
       case 'switchDB': return this.switchDatabase();
       case 'scan': return this.scanFromPhone();
       default: return;
@@ -940,7 +961,10 @@ export class App {
   openSettings(section) { openSettings(this, section); }
 
   toggleSidebar() {
+    const hadFocus = this.sidebar.el.contains(document.activeElement);
     const c = this.sidebar.el.classList.toggle('collapsed');
+    // Tastatur: Fokus nicht in der ausgeblendeten Seitenleiste lassen
+    if (c && hadFocus) setTimeout(() => focusRegion('content') || focusRegion('topbar'), 0);
     localStorage.setItem('heft-sidebar-collapsed', c ? '1' : '0');
     this.renderTopbar();
     setTimeout(() => this.layoutChanged(), 200);
