@@ -1637,6 +1637,8 @@ export class Editor {
 
   onDocumentKey(e) {
     // Tasten, während Blöcke ausgewählt sind (Fokus liegt dann auf .doc)
+    // Schon erledigt (z. B. hat Escape im Text eben erst die Blockauswahl angelegt)
+    if (e.defaultPrevented) return;
     if (!this.selected.size || document.activeElement !== this.docEl) return;
     if (document.querySelector('.overlay')) return;
     const blocks = this.selectedBlocks();
