@@ -299,7 +299,25 @@ function onKey(e) {
   }
 }
 
+// iPad: iPadOS gibt Tab nicht an die Seite weiter (es braucht die Taste für den
+// eigenen Fokus). Die App fängt Tab darum ab und ruft HeftKeys.tab auf; hier wird
+// daraus wieder ein Tastendruck an derselben Stelle (Editor rückt ein, sonst
+// springt der Fokus). Kommt die echte Taste doch noch an, zählt sie nicht doppelt.
+let bridgedTabAt = 0, realTabAt = 0;
+function bridgedTab(shift, ctrl) {
+  if (performance.now() - realTabAt < 200) return;
+  bridgedTabAt = performance.now();
+  const t = document.activeElement || document.body;
+  t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, shiftKey: !!shift, ctrlKey: !!ctrl, bubbles: true, cancelable: true, composed: true }));
+}
+
 export function installKeyNav() {
+  window.HeftKeys = { tab: bridgedTab };
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !e.isTrusted) return;
+    if (performance.now() - bridgedTabAt < 200) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    realTabAt = performance.now();
+  }, true);
   // Nach allen anderen Tastatur-Handlern (Editor, Menüs, Bildeditor): wer eine
   // Taste selbst braucht, ruft preventDefault/stopPropagation auf.
   window.addEventListener('keydown', onKey);
