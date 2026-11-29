@@ -11,6 +11,68 @@ import UniformTypeIdentifiers
 struct HeftPadApp: App {
     var body: some Scene {
         WindowGroup { RootView() }
+            .commands { HeftCommands() }
+    }
+}
+
+// Tastenkürzel der App. Sie stehen in der Menüleiste und in der Übersicht, die
+// beim Gedrückthalten von ⌘ erscheint, und gehen als „menu“-Ereignis an die
+// Oberfläche – genau wie die Menübefehle am Mac (App.command in app.js).
+extension Notification.Name {
+    static let heftCommand = Notification.Name("HeftCommand")
+}
+
+struct HeftCommands: Commands {
+    private func item(_ title: String, _ cmd: String, _ key: KeyEquivalent, _ mods: EventModifiers = .command) -> some View {
+        Button(title) { NotificationCenter.default.post(name: .heftCommand, object: nil, userInfo: ["cmd": cmd]) }
+            .keyboardShortcut(key, modifiers: mods)
+    }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            item("Neuer Eintrag", "newNote", "n")
+            item("Neuer Ordner", "newFolder", "n", [.command, .shift])
+            item("Suchen …", "search", "o")
+            Divider()
+            item("Arbeitsblatt importieren …", "importPDF", "i", [.command, .shift])
+            Button("Arbeitsblatt scannen") { NotificationCenter.default.post(name: .heftCommand, object: nil, userInfo: ["cmd": "scan"]) }
+            Divider()
+            item("Als PDF ablegen", "companion", "p", [.command, .shift])
+            item("Drucken …", "print", "p")
+        }
+        CommandGroup(replacing: .undoRedo) {
+            item("Widerrufen", "undo", "z")
+            item("Wiederholen", "redo", "z", [.command, .shift])
+        }
+        CommandGroup(replacing: .appSettings) {
+            item("Einstellungen …", "settings", ",")
+        }
+        CommandGroup(before: .toolbar) {
+            item("Seitenleiste ein/aus", "toggleSidebar", "\\")
+            item("Modus: Schreiben ↔ Blöcke", "toggleMode", "m", [.command, .shift])
+        }
+        // Steuerung nur mit gedrückter ⌃ und ⌥ (keynav.js), sonst tippt man normal
+        CommandMenu("Steuerung") {
+            item("Nächstes Element", "kb:next", .tab, [.control, .option])
+            item("Voriges Element", "kb:prev", .tab, [.control, .option, .shift])
+            item("Nach unten", "kb:down", .downArrow, [.control, .option])
+            item("Nach oben", "kb:up", .upArrow, [.control, .option])
+            item("Aufklappen / weiter", "kb:right", .rightArrow, [.control, .option])
+            item("Zuklappen / zurück", "kb:left", .leftArrow, [.control, .option])
+            item("Auslösen", "kb:activate", .return, [.control, .option])
+            item("Kontextmenü", "kb:menu", "k", [.control, .option])
+            item("Zurück / Schließen (Escape)", "kb:escape", ".", [.control, .option])
+            Divider()
+            item("Startseite", "kb:home", "0", [.control, .option])
+            item("Seitenleiste", "kb:sidebar", "1", [.control, .option])
+            item("Inhalt", "kb:content", "2", [.control, .option])
+            item("Kopfzeile", "kb:topbar", "3", [.control, .option])
+            Divider()
+            item("Neuer Eintrag", "kb:newNote", "n", [.control, .option])
+            item("Suchen", "kb:search", "f", [.control, .option])
+            item("Seitenleiste ein/aus", "kb:toggleSidebar", "s", [.control, .option])
+            item("Modus: Schreiben ↔ Blöcke", "kb:mode", "m", [.control, .option])
+        }
     }
 }
 
@@ -50,6 +112,7 @@ struct SetupView: View {
                 Label("Ordner „Heft“ auswählen", systemImage: "folder.badge.plus").font(.headline).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
             if let problem {
                 Text(problem).foregroundStyle(.red).font(.callout)
             }

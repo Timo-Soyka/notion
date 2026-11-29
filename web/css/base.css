@@ -271,3 +271,13 @@ kbd, .kbd {
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); text-align: center; padding: 40px; }
 .empty-state h3 { margin: 0; color: var(--fg); font-size: 16px; font-weight: 600; }
 .empty-state p { margin: 0; max-width: 380px; }
+
+/* Tastaturbedienung (keynav.js): sichtbarer Fokus, solange man mit der Tastatur arbeitet */
+html.kb-nav :is(button, a[href], select, [tabindex], [role="button"], [role="menuitem"],
+  .tree-row, .side-item, .dt-status, .home-card, .crumb, .gp-row, .filing-row, .tag-chip, .lp-chip, .lp-crumb, .move-row, .db-row):focus {
+  outline: 2px solid var(--accent) !important; outline-offset: 1px; border-radius: var(--radius-sm, 6px);
+}
+html.kb-nav :is(.tree-row, .side-item, .home-card, .gp-row, .filing-row, .move-row, .db-row):focus { background: var(--accent-soft); outline-offset: -2px; }
+/* Teile, die ihren Fokus selbst zeigen (Blockauswahl, Bildfläche, Listen mit Markierung) */
+html.kb-nav :is(.doc, .lp-list, .table-wrap, .imged-stage, .blk-text, .cell, .caption):focus { outline: none !important; }
+html.kb-nav .menu-item.on { outline: 2px solid var(--accent); outline-offset: -2px; }

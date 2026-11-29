@@ -44,7 +44,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         #endif
         config.userContentController = ucc
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        webView = WKWebView(frame: view.bounds, configuration: config)
+        webView = HeftWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -67,9 +67,47 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         MirrorStore.shared.onManifestChange = { [weak self] in DispatchQueue.main.async { self?.checkMirrorSoon() } }
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.checkMirror() }
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        // Tastenkürzel aus dem App-Menü (HeftCommands) an die Oberfläche
+        NotificationCenter.default.addObserver(self, selector: #selector(menuCommand(_:)), name: .heftCommand, object: nil)
         #if DEBUG
         DebugHooks.start(controller: self)
         #endif
+    }
+
+    // MARK: - Hardware-Tastatur
+    //
+    // Mit angeschlossener Tastatur nimmt iPadOS Tab (und die Pfeiltasten) für den
+    // eigenen Fokus und umrandet die Web-Ansicht blau. In Heft bekommt darum keine
+    // Ansicht UIKit-Fokus; gesteuert wird mit ⌃⌥ (HeftCommands → keynav.js).
+
+    override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool { false }
+
+    @objc private func menuCommand(_ note: Notification) {
+        guard let cmd = note.userInfo?["cmd"] as? String else { return }
+        // Tastatureingaben sollen danach wieder bei der Oberfläche ankommen
+        // (nicht beim zuletzt angetippten Arbeitsblatt)
+        if !cmd.hasPrefix("undo") && !cmd.hasPrefix("redo") { focusWeb() }
+        emit("menu", ["cmd": cmd])
+    }
+
+    /// Hardware-Tastatur: Tasten gehen an die Web-Ansicht, auch ohne vorheriges Antippen
+    func focusWeb() {
+        guard let webView, presentedViewController == nil else { return }
+        if let r = UIResponder.heftCurrentFirstResponder() {
+            // Schon in der Web-Ansicht – oder ein eigenes Textfeld der App hat gerade die Tastatur
+            if r === webView || isInWebView(r) || r is UITextInput { return }
+        }
+        webView.becomeFirstResponder()
+    }
+
+    private func isInWebView(_ r: UIResponder) -> Bool {
+        var v = r as? UIView
+        while let x = v { if x === webView { return true }; v = x.superview }
+        return false
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        focusWeb()
     }
 
     @objc private func becameActive() {
@@ -141,6 +179,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         e.saveNow()
         e.removeFromSuperview()
         pdfEditor = nil
+        focusWeb()
     }
 
     func setPDFRect(_ rect: CGRect) { pdfEditor?.frame = frame(for: rect) }
@@ -167,6 +206,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         guard let o = overlay else { return }
         o.detach()
         overlay = nil
+        focusWeb()
     }
 
     func setOverlayRect(_ rect: CGRect) {
@@ -304,3 +344,35 @@ enum DebugHooks {
     }
 }
 #endif
+
+// Aktuellen Ersthelfer finden (für focusWeb)
+extension UIResponder {
+    private static weak var heftFound: UIResponder?
+    static func heftCurrentFirstResponder() -> UIResponder? {
+        heftFound = nil
+        UIApplication.shared.sendAction(#selector(heftReport), to: nil, from: nil, for: nil)
+        return heftFound
+    }
+    @objc private func heftReport() { UIResponder.heftFound = self }
+}
+
+// Web-Ansicht ohne UIKit-Fokus: kein blauer Rahmen um die ganze Oberfläche,
+// Tasten bleiben bei der Seite (siehe WebController, Hardware-Tastatur)
+final class HeftWebView: WKWebView {
+    override var canBecomeFocused: Bool { false }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        Self.noFocusEffect(self)
+    }
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        Self.noFocusEffect(subview)
+    }
+
+    static func noFocusEffect(_ v: UIView) {
+        v.focusEffect = nil
+        for s in v.subviews { noFocusEffect(s) }
+    }
+}
