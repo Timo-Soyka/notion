@@ -47,7 +47,7 @@ xattr -dr com.apple.quarantine /Applications/Heft.app
 
 ### iPad
 
-Die iPad-App wird mit Xcode installiert (kostenloser Apple-Account genügt):
+Die iPad-App wird mit Xcode installiert (kostenloser Apple-Account genügt). Ohne Mac geht es über SideStore, siehe [docs/ipad-ohne-mac.md](docs/ipad-ohne-mac.md).
 
 1. iPad per Kabel an den Mac anschließen, „Diesem Computer vertrauen“ bestätigen und auf dem iPad den Entwicklermodus einschalten (Einstellungen → Datenschutz & Sicherheit).
 2. Im Terminal:

@@ -1,0 +1,105 @@
+# Baut die iPad-App als unsignierte IPA und legt sie als Vorab-Release „ipad-neueste“ ab.
+# SideStore (auf dem iPad) signiert die IPA beim Installieren selbst mit der eigenen Apple-ID.
+# Zusätzlich entsteht eine SideStore-Quelle (source.json), über die SideStore Updates anzeigt.
+name: iPad-IPA
+
+on:
+  push:
+    branches: [ipad-test]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch oder Commit, aus dem gebaut wird"
+        default: ipad-test
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipad-ipa
+  cancel-in-progress: true
+
+env:
+  TAG: ipad-neueste
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Projekt erzeugen
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Bauen (ohne Signatur)
+        working-directory: ios
+        run: |
+          xcodebuild -project HeftPad.xcodeproj -scheme HeftPad \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build
+
+      - name: IPA, Symbol und Quelle erzeugen
+        id: pack
+        run: |
+          APP=ios/build/Build/Products/Release-iphoneos/Heft.app
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry Heft.ipa Payload)
+          sips -s format png -z 512 512 Resources/AppIcon.icns --out out/icon.png >/dev/null
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          SIZE=$(stat -f%z out/Heft.ipa)
+          BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          SHA=$(git rev-parse --short HEAD)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > out/source.json <<EOF
+          {
+            "name": "Heft",
+            "identifier": "de.timo.heft.source",
+            "apps": [{
+              "name": "Heft",
+              "bundleIdentifier": "$BUNDLE",
+              "developerName": "Timo",
+              "subtitle": "Hefteinträge fürs iPad",
+              "localizedDescription": "Heft fürs iPad (Stand $SHA).",
+              "iconURL": "$BASE/icon.png",
+              "tintColor": "#3B6FD8",
+              "versions": [{
+                "version": "$VERSION",
+                "buildVersion": "${{ github.run_number }}",
+                "date": "$DATE",
+                "localizedDescription": "Build ${{ github.run_number }} aus $SHA",
+                "downloadURL": "$BASE/Heft.ipa",
+                "size": $SIZE,
+                "minOSVersion": "18.0"
+              }],
+              "appPermissions": { "entitlements": [], "privacy": {} }
+            }],
+            "news": []
+          }
+          EOF
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Release aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="iPad-App $(echo ${{ steps.pack.outputs.version }}), Build ${{ github.run_number }} aus ${{ steps.pack.outputs.sha }}.
+          Installation über SideStore, siehe docs/ipad-ohne-mac.md."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --prerelease --title "Heft fürs iPad (neueste)" \
+              --notes "$NOTES"
+          fi
+          gh release upload "$TAG" out/Heft.ipa out/icon.png out/source.json --clobber
