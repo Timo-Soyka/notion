@@ -1,23 +1,25 @@
-// Bedienung nur mit der Tastatur (iPad mit Hardware-Tastatur, Mac, Browser).
+// Bedienung mit der Tastatur (iPad mit Hardware-Tastatur, Mac, Browser).
 //
-// WebKit springt mit Tab von sich aus nur zwischen Textfeldern; Knöpfe,
-// Seitenleiste und Karten bleiben unerreichbar (auf dem iPad gibt es dafür
-// keine Einstellung, die ohne Umwege hilft). Darum übernimmt Heft das selbst:
+// Steuerbefehle gelten nur bei gedrückter ⌃ und ⌥ – ohne diese beiden Tasten
+// tippt man ganz normal (Tab rückt im Text ein, Pfeile bewegen die Einfügemarke).
 //
-//   Tab / ⇧Tab        nächstes / voriges Bedienelement (Seitenleiste →
-//                     Kopfzeile → Inhalt); in Dialogen und Popovers bleibt der
-//                     Fokus darin. Im Eintragstext rückt Tab weiterhin ein –
-//                     Escape (zweimal) verlässt den Text, dann gilt Tab wieder.
-//   ⌃Tab / ⌃⇧Tab      nächster / voriger Bereich
-//   ↑ ↓ (Pos1/Ende)   in Listen (Seitenleiste, Ordnerwahl …) von Zeile zu Zeile
-//   → ←               Ordner auf- und zuklappen bzw. zum übergeordneten Ordner
-//   Enter / Leertaste  auslösen
-//   ⌥Enter            Kontextmenü des Elements (in der Blockauswahl: Blockmenü)
-//   ⌘Enter            in Dialogen: Hauptknopf
-//   ⌘.                wie Escape (iPad-Tastaturen ohne Escape-Taste)
+//   ⌃⌥Tab / ⌃⌥⇧Tab    nächstes / voriges Bedienelement (Seitenleiste → Kopfzeile
+//                     → Inhalt; in Dialogen und Popovers bleibt der Fokus darin;
+//                     der Eintragstext ist ein Halt, auch mitten aus dem Text)
+//   ⌃⌥↓ / ⌃⌥↑        in Listen nächste / vorige Zeile, sonst nächstes / voriges Element
+//   ⌃⌥→ / ⌃⌥←        Ordner auf- / zuklappen (bzw. zum übergeordneten Ordner)
+//   ⌃⌥Enter / ⌃⌥Leertaste  auslösen
+//   ⌃⌥K              Kontextmenü des Elements (in der Blockauswahl: Blockmenü)
+//   ⌃⌥Esc / ⌃⌥.      wie Escape (Text verlassen → Blockauswahl, Menü schließen …)
+//   ⌃⌥0 / 1 / 2 / 3  Startseite / Seitenleiste / Inhalt / Kopfzeile
+//   ⌃⌥N  neuer Eintrag   ⌃⌥F  Suchen   ⌃⌥S  Seitenleiste ein/aus
+//   ⌃⌥M  Modus Schreiben ↔ Blöcke
 //
-// Der Fokusring erscheint nur, solange man mit der Tastatur arbeitet
-// (Klasse kb-nav), und verschwindet beim nächsten Antippen oder Klicken.
+// Auf dem iPad stehen dieselben Befehle im App-Menü „Steuerung“ (HeftCommands,
+// sichtbar beim Gedrückthalten von ⌘) und kommen als menu-Befehl „kb:…“ an;
+// kommt die Taste zusätzlich bei der Seite an, zählt sie nur einmal.
+// Der Fokusring erscheint nur, solange man so arbeitet (Klasse kb-nav), und
+// verschwindet beim nächsten Antippen oder Klicken.
 
 import { isPad, call } from './bridge.js';
 
@@ -28,7 +30,7 @@ const CLICK = '.tree-row, .side-item, .dt-status, .home-card, .crumb.dim, .gp-ro
 // Listen: nur eine Zeile je Liste ist Tab-Halt, dazwischen geht es mit den Pfeiltasten
 const ROVING = '.tree-row, .gp-row, .filing-row, .move-row, .db-row, .lp-row';
 // Teile, die selbst keine Halte bekommen (der Eintragstext zählt als ein Halt)
-const SKIP = '.blocks, .doc-footnotes, .tree-row, .tooltip, .toast, .math-kbd, .sidebar.collapsed, [inert], [aria-hidden="true"]';
+const SKIP = '.blocks, .doc-footnotes, .blk-handle, .tree-row, .tooltip, .toast, .math-kbd, .sidebar.collapsed, [inert], [aria-hidden="true"]';
 const TEXTY = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]), textarea, [contenteditable="true"], math-field';
 
 const docRoot = () => document.documentElement;
@@ -187,38 +189,27 @@ export function focusRegion(name) {
   return false;
 }
 
-function moveRegion(back) {
-  const names = Object.keys(REGIONS).filter(n => { const r = document.querySelector(REGIONS[n]); return r && visible(r) && candidates(r).length; });
-  if (!names.length) return;
-  const a = document.activeElement;
-  let i = names.findIndex(n => document.querySelector(REGIONS[n]).contains(a));
-  i = i < 0 ? (back ? names.length - 1 : 0) : (i + (back ? -1 : 1) + names.length) % names.length;
-  focusRegion(names[i]);
-}
-
 function clickEl(el) {
   el.click();
 }
 
 // Pfeiltasten in Listen
-function rowKey(e, el, rc) {
+function rowKey(key, el, rc) {
   const g = listOf(el);
   const rows = rowsIn(g, rc);
   const i = rows.indexOf(el);
   const go = (j) => { j = Math.max(0, Math.min(rows.length - 1, j)); if (rows[j]) focusEl(rows[j]); };
   const isTree = el.matches('.tree-row, .filing-row');
   const tw = isTree && el.querySelector('.twisty:not(.empty)');
-  switch (e.key) {
-    case 'ArrowDown': go(i + 1); return true;
-    case 'ArrowUp': go(i - 1); return true;
-    case 'Home': go(0); return true;
-    case 'End': go(rows.length - 1); return true;
-    case 'ArrowRight':
+  switch (key) {
+    case 'down': if (i >= rows.length - 1) return false; go(i + 1); return true;
+    case 'up': if (i <= 0) return false; go(i - 1); return true;
+    case 'right':
       if (!isTree) return false;
       if (tw && !tw.classList.contains('open')) { refocusAfter(el, () => tw.click()); return true; }
       if (tw) go(i + 1);
       return true;
-    case 'ArrowLeft': {
+    case 'left': {
       if (!isTree) return false;
       if (tw && tw.classList.contains('open')) { refocusAfter(el, () => tw.click()); return true; }
       // zum übergeordneten Ordner: die nächste Zeile darüber mit weniger Einzug
@@ -260,67 +251,88 @@ function contextMenuOf(el) {
   return false;
 }
 
-function onKey(e) {
-  if (e.defaultPrevented || e.isComposing) return;
-  const a = document.activeElement;
-  const mod = e.metaKey || e.ctrlKey;
+// Eine normale Taste an der Stelle des Fokus nachspielen (Menüs, Suchlisten, Editor)
+function replay(key) {
+  const t = document.activeElement || document.body;
+  const code = { ' ': 'Space' }[key] || key;
+  t.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, composed: true }));
+}
 
-  if (e.key === 'Tab' && !e.metaKey && !e.altKey && !e.ctrlKey) {
-    e.preventDefault();
-    markKeyboard();
-    moveTab(e.shiftKey);
-    return;
-  }
-  if (!a || a === document.body) return;
+const PLAIN = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', activate: 'Enter', escape: 'Escape' };
+const APP = { home: 'home', sidebar: 'focusSidebar', content: 'focusContent', topbar: 'focusTopbar', newNote: 'newNote', search: 'search', toggleSidebar: 'toggleSidebar', mode: 'toggleMode' };
 
-  // ⌘Enter im Dialog: Hauptknopf
-  if (e.key === 'Enter' && mod && !e.altKey) {
-    const ov = a.closest('.overlay');
-    const primary = ov && ov.querySelector('.dialog-foot .btn.primary');
-    if (primary) { e.preventDefault(); primary.click(); }
-    return;
-  }
+let last = { name: '', src: '', t: 0 };
 
-  if (mod || e.altKey) return;
-
-  const rc = rowClass(a);
-  if (rc && rowKey(e, a, rc)) { e.preventDefault(); markKeyboard(); return; }
-
-  if ((e.key === 'Enter' || e.key === ' ') && !a.matches(TEXTY)) {
-    // Knöpfe und klickbare Zeilen auslösen (bei <div> tut WebKit das nicht von selbst)
-    if (a.matches('button, a[href], [role="button"], [role="menuitem"], [role="tab"], ' + CLICK + ', ' + ROVING) || a.dataset.kbStop) {
-      if (a.matches('select')) return;
-      e.preventDefault();
-      markKeyboard();
-      // Zeilen der Seitenleiste werden beim Öffnen oft neu gebaut: Fokus behalten
-      if (a.matches('.tree-row')) refocusAfter(a, () => clickEl(a), true);
-      else clickEl(a);
+// Einen Steuerbefehl ausführen. src: 'key' (Taste in der Seite) oder 'app' (App-Menü)
+export function keyAction(name, src = 'app') {
+  const now = performance.now();
+  if (last.name === name && last.src !== src && now - last.t < 250) return true;
+  last = { name, src, t: now };
+  markKeyboard();
+  if (APP[name]) { window.heftApp && window.heftApp.command(APP[name]); return true; }
+  const a = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  // Offenes Menü oder Suchliste: deren eigene Tastensteuerung bedienen
+  const menuOpen = document.querySelector('.popover.menu');
+  const listInput = a && a.matches(TEXTY) && a.closest('.overlay, .popover');
+  if (PLAIN[name] && (menuOpen || (listInput && name !== 'escape' && name !== 'left' && name !== 'right'))) { replay(PLAIN[name]); return true; }
+  switch (name) {
+    case 'next': case 'prev': moveTab(name === 'prev'); return true;
+    case 'down': case 'up': case 'left': case 'right': {
+      const rc = a && rowClass(a);
+      if (rc && rowKey(name, a, rc)) return true;
+      moveTab(name === 'up' || name === 'left');
+      return true;
     }
+    case 'activate': {
+      if (!a) return true;
+      // Hauptknopf im Dialog aus einem Eingabefeld heraus
+      if (a.matches(TEXTY)) { replay('Enter'); return true; }
+      if (a.matches('button, a[href], [role="button"], [role="menuitem"], [role="tab"], ' + CLICK + ', ' + ROVING) || a.dataset.kbStop) {
+        if (a.matches('.tree-row')) refocusAfter(a, () => clickEl(a), true);
+        else clickEl(a);
+      } else replay('Enter'); // z. B. Blockauswahl: Block bearbeiten
+      return true;
+    }
+    case 'menu': if (a) contextMenuOf(a); return true;
+    case 'escape': replay('Escape'); return true;
+    default: return false;
   }
 }
 
-// iPad: iPadOS gibt Tab nicht an die Seite weiter (es braucht die Taste für den
-// eigenen Fokus). Die App fängt Tab darum ab und ruft HeftKeys.tab auf; hier wird
-// daraus wieder ein Tastendruck an derselben Stelle (Editor rückt ein, sonst
-// springt der Fokus). Kommt die echte Taste doch noch an, zählt sie nicht doppelt.
-let bridgedTabAt = 0, realTabAt = 0;
-function bridgedTab(shift, ctrl) {
-  if (performance.now() - realTabAt < 200) return;
-  bridgedTabAt = performance.now();
-  const t = document.activeElement || document.body;
-  t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, shiftKey: !!shift, ctrlKey: !!ctrl, bubbles: true, cancelable: true, composed: true }));
+// Tasten bei gedrückter ⌃⌥ (über e.code, weil ⌥ die Zeichen verändert)
+function actionFor(e) {
+  if (!e.ctrlKey || !e.altKey || e.metaKey) return null;
+  const c = e.code;
+  if (c === 'Tab') return e.shiftKey ? 'prev' : 'next';
+  if (e.shiftKey) return null;
+  return ({
+    ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right',
+    Enter: 'activate', NumpadEnter: 'activate', Space: 'activate',
+    KeyK: 'menu', Escape: 'escape', Period: 'escape',
+    Digit0: 'home', Digit1: 'sidebar', Digit2: 'content', Digit3: 'topbar',
+    KeyN: 'newNote', KeyF: 'search', KeyS: 'toggleSidebar', KeyM: 'mode'
+  })[c] || null;
 }
 
 export function installKeyNav() {
-  window.HeftKeys = { tab: bridgedTab };
+  // Vor allen anderen Handlern (Editor, Menüs): ⌃⌥-Befehle gehören der Steuerung
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !e.isTrusted) return;
-    if (performance.now() - bridgedTabAt < 200) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-    realTabAt = performance.now();
+    if (e.isComposing) return;
+    const name = actionFor(e);
+    if (!name) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    keyAction(name, 'key');
   }, true);
-  // Nach allen anderen Tastatur-Handlern (Editor, Menüs, Bildeditor): wer eine
-  // Taste selbst braucht, ruft preventDefault/stopPropagation auf.
-  window.addEventListener('keydown', onKey);
+  window.HeftKeys = { action: (n) => keyAction(n, 'app') };
+  // ⌘Enter im Dialog: Hauptknopf
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const a = document.activeElement;
+    const ov = a && a.closest && a.closest('.overlay');
+    const primary = ov && ov.querySelector('.dialog-foot .btn.primary');
+    if (primary) { e.preventDefault(); primary.click(); }
+  });
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     lastFocus = t;
@@ -330,34 +342,12 @@ export function installKeyNav() {
   });
   // Antippen/Klicken: Fokusring wieder aus
   document.addEventListener('pointerdown', (e) => { if (e.isTrusted) docRoot().classList.remove('kb-nav'); }, true);
-  // ⌃Tab: Bereich wechseln – vor dem Editor, der Tab sonst zum Einrücken nimmt
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    markKeyboard();
-    moveRegion(e.shiftKey);
-  }, true);
-  // ⌥Enter (auch Kontextmenü-Taste, ⇧F10): Menü des fokussierten Elements –
-  // vor dem Editor, der Enter in der Blockauswahl sonst zum Bearbeiten nimmt
-  document.addEventListener('keydown', (e) => {
-    const menuKey = (e.key === 'Enter' && e.altKey && !e.metaKey && !e.ctrlKey) || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey);
-    if (!menuKey || e.isComposing) return;
-    const a = document.activeElement;
-    if (!a || a === document.body || a.matches(TEXTY)) return;
-    if (contextMenuOf(a)) { e.preventDefault(); e.stopPropagation(); markKeyboard(); }
-  }, true);
-  // Viele iPad-Tastaturen (Magic Keyboard, Smart Keyboard) haben keine Escape-Taste:
-  // ⌘. gilt wie Escape – wie in den Apps von Apple
+  // Viele iPad-Tastaturen haben keine Escape-Taste: ⌘. gilt wie Escape
   document.addEventListener('keydown', (e) => {
     if (e.key !== '.' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     e.stopPropagation();
-    const t = document.activeElement || document.body;
-    t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true, composed: true }));
-  }, true);
-  document.addEventListener('keydown', (e) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(e.key) && !(e.target && e.target.closest && e.target.closest(TEXTY))) markKeyboard();
+    replay('Escape');
   }, true);
 }
 

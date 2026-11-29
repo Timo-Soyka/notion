@@ -51,11 +51,27 @@ struct HeftCommands: Commands {
             item("Seitenleiste ein/aus", "toggleSidebar", "\\")
             item("Modus: Schreiben ↔ Blöcke", "toggleMode", "m", [.command, .shift])
         }
-        CommandMenu("Gehe zu") {
-            item("Startseite", "home", "0")
-            item("Seitenleiste", "focusSidebar", "1")
-            item("Inhalt", "focusContent", "2")
-            item("Kopfzeile", "focusTopbar", "3")
+        // Steuerung nur mit gedrückter ⌃ und ⌥ (keynav.js), sonst tippt man normal
+        CommandMenu("Steuerung") {
+            item("Nächstes Element", "kb:next", .tab, [.control, .option])
+            item("Voriges Element", "kb:prev", .tab, [.control, .option, .shift])
+            item("Nach unten", "kb:down", .downArrow, [.control, .option])
+            item("Nach oben", "kb:up", .upArrow, [.control, .option])
+            item("Aufklappen / weiter", "kb:right", .rightArrow, [.control, .option])
+            item("Zuklappen / zurück", "kb:left", .leftArrow, [.control, .option])
+            item("Auslösen", "kb:activate", .return, [.control, .option])
+            item("Kontextmenü", "kb:menu", "k", [.control, .option])
+            item("Zurück / Schließen (Escape)", "kb:escape", ".", [.control, .option])
+            Divider()
+            item("Startseite", "kb:home", "0", [.control, .option])
+            item("Seitenleiste", "kb:sidebar", "1", [.control, .option])
+            item("Inhalt", "kb:content", "2", [.control, .option])
+            item("Kopfzeile", "kb:topbar", "3", [.control, .option])
+            Divider()
+            item("Neuer Eintrag", "kb:newNote", "n", [.control, .option])
+            item("Suchen", "kb:search", "f", [.control, .option])
+            item("Seitenleiste ein/aus", "kb:toggleSidebar", "s", [.control, .option])
+            item("Modus: Schreiben ↔ Blöcke", "kb:mode", "m", [.control, .option])
         }
     }
 }

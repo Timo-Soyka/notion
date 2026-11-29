@@ -82,32 +82,10 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
     // MARK: - Hardware-Tastatur
     //
     // Mit angeschlossener Tastatur nimmt iPadOS Tab (und die Pfeiltasten) für den
-    // eigenen Fokus: Es umrandet die ganze Web-Ansicht blau und schickt die Taste
-    // nie an die Oberfläche. Darum bekommt in Heft keine Ansicht UIKit-Fokus, und
-    // Tab geht als Befehl mit Vorrang direkt an keynav.js (window.HeftKeys).
+    // eigenen Fokus und umrandet die Web-Ansicht blau. In Heft bekommt darum keine
+    // Ansicht UIKit-Fokus; gesteuert wird mit ⌃⌥ (HeftCommands → keynav.js).
 
     override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool { false }
-
-    private lazy var tabCommands: [UIKeyCommand] = {
-        let mods: [UIKeyModifierFlags] = [[], .shift, .control, [.control, .shift]]
-        return mods.map { m in
-            let c = UIKeyCommand(input: "\t", modifierFlags: m, action: #selector(tabKey(_:)))
-            c.wantsPriorityOverSystemBehavior = true
-            return c
-        }
-    }()
-
-    override var keyCommands: [UIKeyCommand]? {
-        // Nicht, solange ein Arbeitsblatt-Textfeld o. Ä. außerhalb der Web-Ansicht tippt
-        if let r = UIResponder.heftCurrentFirstResponder(), r is UITextInput, !isInWebView(r) { return super.keyCommands }
-        return (super.keyCommands ?? []) + tabCommands
-    }
-
-    @objc private func tabKey(_ cmd: UIKeyCommand) {
-        let shift = cmd.modifierFlags.contains(.shift), ctrl = cmd.modifierFlags.contains(.control)
-        focusWeb()
-        webView.evaluateJavaScript("window.HeftKeys && window.HeftKeys.tab(\(shift), \(ctrl))", completionHandler: nil)
-    }
 
     @objc private func menuCommand(_ note: Notification) {
         guard let cmd = note.userInfo?["cmd"] as? String else { return }

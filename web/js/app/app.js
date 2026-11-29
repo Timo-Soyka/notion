@@ -19,7 +19,7 @@ import { filingDialog } from './filing.js';
 import { FileView } from './fileview.js';
 import { pickDocument } from './linkpicker.js';
 import { iconFor } from '../core/filetypes.js';
-import { focusRegion } from '../keynav.js';
+import { focusRegion, keyAction } from '../keynav.js';
 
 export class App {
   constructor(root) {
@@ -142,8 +142,7 @@ export class App {
       const hasTextSel = !window.getSelection().isCollapsed;
       if (k === 'k' && !e.shiftKey && !(inEditable && hasTextSel)) { e.preventDefault(); this.openPalette(); return; }
       if (k === 'o' && !e.shiftKey) { e.preventDefault(); this.openPalette(); return; }
-      // Bereiche und Modus: in keinem Mac-Menü, darum überall hier
-      if (!e.shiftKey && !e.altKey && /^Digit[0-3]$/.test(e.code)) { e.preventDefault(); this.command(['home', 'focusSidebar', 'focusContent', 'focusTopbar'][Number(e.code.slice(5))]); return; }
+      // Modus: in keinem Mac-Menü, darum überall hier (Steuerung mit ⌃⌥: keynav.js)
       if (k === 'm' && e.shiftKey && !e.altKey) { e.preventDefault(); this.command('toggleMode'); return; }
       if (!isNative || isPad) {
         // Im Browser gibt es kein Mac-Menü – dieselben Kürzel hier. Auf dem iPad
@@ -215,7 +214,10 @@ export class App {
       }
       case 'switchDB': return this.switchDatabase();
       case 'scan': return this.scanFromPhone();
-      default: return;
+      default:
+        // Steuerbefehle (⌃⌥ …) aus dem App-Menü des iPads
+        if (cmd && cmd.startsWith('kb:')) keyAction(cmd.slice(3), 'app');
+        return;
     }
   }
 
