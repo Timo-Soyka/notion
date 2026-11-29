@@ -31,7 +31,7 @@ const ROVING = '.tree-row, .gp-row, .filing-row, .move-row, .db-row, .lp-row';
 const SKIP = '.blocks, .doc-footnotes, .tree-row, .tooltip, .toast, .math-kbd, .sidebar.collapsed, [inert], [aria-hidden="true"]';
 const TEXTY = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]), textarea, [contenteditable="true"], math-field';
 
-const root = document.documentElement;
+const docRoot = () => document.documentElement;
 let lastText = null;      // zuletzt bearbeitete Textzeile im Eintrag
 const lastRow = new Map(); // je Liste die zuletzt besuchte Zeile
 
@@ -100,7 +100,7 @@ function candidates(sc) {
   return out;
 }
 
-function markKeyboard() { root.classList.add('kb-nav'); }
+function markKeyboard() { docRoot().classList.add('kb-nav'); }
 
 // Fokus setzen – klickbare <div> bekommen dafür tabindex="-1"
 export function focusEl(el) {
@@ -311,7 +311,7 @@ export function installKeyNav() {
     if (rc) lastRow.set(listOf(t), t);
   });
   // Antippen/Klicken: Fokusring wieder aus
-  document.addEventListener('pointerdown', (e) => { if (e.isTrusted) root.classList.remove('kb-nav'); }, true);
+  document.addEventListener('pointerdown', (e) => { if (e.isTrusted) docRoot().classList.remove('kb-nav'); }, true);
   // ⌃Tab: Bereich wechseln – vor dem Editor, der Tab sonst zum Einrücken nimmt
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab' || !e.ctrlKey || e.metaKey || e.altKey) return;
@@ -344,4 +344,4 @@ export function installKeyNav() {
 }
 
 // Für Menüs/Popovers: per Tastatur geöffnet?
-export const usingKeyboard = () => root.classList.contains('kb-nav');
+export const usingKeyboard = () => typeof document !== 'undefined' && docRoot().classList.contains('kb-nav');
