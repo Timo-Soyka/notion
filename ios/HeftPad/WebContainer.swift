@@ -44,7 +44,7 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         #endif
         config.userContentController = ucc
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        webView = WKWebView(frame: view.bounds, configuration: config)
+        webView = HeftWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -77,6 +77,36 @@ final class WebController: UIViewController, PadHost, WKNavigationDelegate, WKUI
         #if DEBUG
         DebugHooks.start(controller: self)
         #endif
+    }
+
+    // MARK: - Hardware-Tastatur
+    //
+    // Mit angeschlossener Tastatur nimmt iPadOS Tab (und die Pfeiltasten) für den
+    // eigenen Fokus: Es umrandet die ganze Web-Ansicht blau und schickt die Taste
+    // nie an die Oberfläche. Darum bekommt in Heft keine Ansicht UIKit-Fokus, und
+    // Tab geht als Befehl mit Vorrang direkt an keynav.js (window.HeftKeys).
+
+    override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool { false }
+
+    private lazy var tabCommands: [UIKeyCommand] = {
+        let mods: [UIKeyModifierFlags] = [[], .shift, .control, [.control, .shift]]
+        return mods.map { m in
+            let c = UIKeyCommand(input: "\t", modifierFlags: m, action: #selector(tabKey(_:)))
+            c.wantsPriorityOverSystemBehavior = true
+            return c
+        }
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        // Nicht, solange ein Arbeitsblatt-Textfeld o. Ä. außerhalb der Web-Ansicht tippt
+        if let r = UIResponder.heftCurrentFirstResponder(), r is UITextInput, !isInWebView(r) { return super.keyCommands }
+        return (super.keyCommands ?? []) + tabCommands
+    }
+
+    @objc private func tabKey(_ cmd: UIKeyCommand) {
+        let shift = cmd.modifierFlags.contains(.shift), ctrl = cmd.modifierFlags.contains(.control)
+        focusWeb()
+        webView.evaluateJavaScript("window.HeftKeys && window.HeftKeys.tab(\(shift), \(ctrl))", completionHandler: nil)
     }
 
     @objc private func menuCommand(_ note: Notification) {
@@ -400,4 +430,25 @@ extension UIResponder {
         return heftFound
     }
     @objc private func heftReport() { UIResponder.heftFound = self }
+}
+
+// Web-Ansicht ohne UIKit-Fokus: kein blauer Rahmen um die ganze Oberfläche,
+// Tasten bleiben bei der Seite (siehe WebController, Hardware-Tastatur)
+final class HeftWebView: WKWebView {
+    override var canBecomeFocused: Bool { false }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        Self.noFocusEffect(self)
+    }
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        Self.noFocusEffect(subview)
+    }
+
+    static func noFocusEffect(_ v: UIView) {
+        v.focusEffect = nil
+        for s in v.subviews { noFocusEffect(s) }
+    }
 }
