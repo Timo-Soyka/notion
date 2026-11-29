@@ -33,6 +33,3 @@ Von Hand starten: GitHub → Actions → iPad-IPA → „Run workflow“.
 - Läuft der 7-Tage-Zeitraum ab, startet Heft nicht mehr, bis man erneuert. Daten bleiben erhalten.
 - Ein iOS-Update oder Zurücksetzen des iPads kann die Kopplungsdatei ungültig machen. Dann Schritt 2 mit iloader wiederholen.
 
-## Kostenpflichtige Alternative
-
-Mit dem Apple Developer Program (99 €/Jahr) geht es ganz ohne SideStore: Die Action lädt nach TestFlight hoch, das iPad installiert über die TestFlight-App, ein Build gilt 90 Tage. Dafür wären ein App-Store-Connect-API-Schlüssel und ein Signaturzertifikat als GitHub-Secrets nötig.
