@@ -562,7 +562,10 @@ final class PadBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         guard let b = find(store.tree()["nodes"] as? [[String: Any]] ?? []) else { return (nil, nil) }
         let name = b["name"] as? String ?? ""
-        let pdf = (b["children"] as? [[String: Any]] ?? []).first { ($0["kind"] as? String) == "pdf" && ($0["name"] as? String) == name }
+        // Mehrere gleichnamige PDFs (aus älteren Fassungen): die zuletzt geänderte gilt
+        let pdf = (b["children"] as? [[String: Any]] ?? [])
+            .filter { ($0["kind"] as? String) == "pdf" && MirrorStore.sameName($0["name"] as? String, name) }
+            .max { ($0["modified"] as? String ?? "") < ($1["modified"] as? String ?? "") }
         return (b, pdf?["uuid"] as? String)
     }
 
@@ -580,7 +583,12 @@ final class PadBridge: NSObject, WKScriptMessageHandlerWithReply {
         // Noch kein Eintrags-Ordner: anlegen, Eintrag hineinlegen, PDF dazu
         let info = store.info(for: note)
         let name = (info["name"] as? String) ?? (try? store.readNote(note)["name"] as? String) ?? "Eintrag"
-        guard let parent = parent(of: note)?["uuid"] as? String else { throw err("Ordner des Eintrags nicht gefunden") }
+        guard let parentNode = parent(of: note), let parent = parentNode["uuid"] as? String else { throw err("Ordner des Eintrags nicht gefunden") }
+        // Liegt der Eintrag schon in einem gleichnamigen Ordner: keinen weiteren hineinlegen
+        if MirrorStore.sameName(parentNode["name"] as? String, name), (parentNode["kind"] as? String) == "group" {
+            let r = try store.addFile(parent: parent, name: name, ext: "pdf", data: data)
+            return ["pdf": r["uuid"] ?? "", "created": false]
+        }
         let g = try store.createGroup(parent: parent, name: name)
         guard let gid = g["uuid"] as? String else { throw err("Ordner konnte nicht angelegt werden") }
         try store.move(note, to: gid)

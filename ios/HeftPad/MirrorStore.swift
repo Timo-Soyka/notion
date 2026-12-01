@@ -388,8 +388,37 @@ final class MirrorStore {
             default: break
             }
         }
+        // Eigene, noch nicht übernommene Eintrags-Ordner (z. B. vom Ablegen als PDF) wie am Mac
+        // erkennen – sonst legte ein zweites Ablegen einen weiteren Ordner hinein
+        Self.markBundles(&nodes)
         tree["nodes"] = nodes
         return tree
+    }
+
+    /// Gleiche Regel wie am Mac: Ordner mit gleichnamigem Eintrag darin ist ein Eintrags-Ordner
+    static func markBundles(_ nodes: inout [[String: Any]]) {
+        for i in nodes.indices {
+            guard var kids = nodes[i]["children"] as? [[String: Any]] else { continue }
+            markBundles(&kids)
+            let name = nodes[i]["name"] as? String ?? ""
+            if nodes[i]["kind"] as? String == "group",
+               let k = kids.firstIndex(where: { $0["kind"] as? String == "note" && sameName($0["name"] as? String, name) }),
+               let note = kids[k]["uuid"] as? String {
+                nodes[i]["kind"] = "bundle"
+                nodes[i]["note"] = note
+                kids.remove(at: k)
+            }
+            if nodes[i]["kind"] as? String == "bundle" {
+                nodes[i]["hasPdf"] = kids.contains { $0["kind"] as? String == "pdf" && sameName($0["name"] as? String, name) }
+            }
+            nodes[i]["children"] = kids
+        }
+    }
+
+    /// Namen gleich? Unicode-Schreibweise und Leerraum am Rand egal (wie am Mac)
+    static func sameName(_ a: String?, _ b: String?) -> Bool {
+        let f = { (s: String?) in (s ?? "").precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return f(a) == f(b)
     }
 
     private func insert(_ node: [String: Any], into parent: String, nodes: inout [[String: Any]], root: String) {
