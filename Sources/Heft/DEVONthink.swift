@@ -217,24 +217,40 @@ enum Scripts {
       if (t === 'group') return 'group';
       return 'file';
     }
+    // Namen gleich? Unicode-Schreibweise (ä als ein oder zwei Zeichen) und Leerraum am Rand egal
+    function sameName(a, b) {
+      const f = (x) => String(x == null ? '' : x).normalize('NFC').trim();
+      return f(a) === f(b);
+    }
+    // Liegt x in g (oder ist x selbst g)?
+    function inside(x, g) {
+      const target = g.uuid();
+      let p = x;
+      for (let i = 0; i < 40 && p; i++) {
+        let u; try { u = p.uuid(); } catch (e) { return false; }
+        if (u === target) return true;
+        try { p = p.locationGroup(); } catch (e) { return false; }
+      }
+      return false;
+    }
     function iso(d) { try { return d ? d.toISOString() : null; } catch (e) { return null; } }
     function isBundle(g) {
       // Eintrags-Ordner: enthält ein Markdown-Dokument mit gleichem Namen
       const kids = g.children;
       const names = kids.name(), types = kids.recordType();
-      for (let i = 0; i < names.length; i++) if (types[i] === 'markdown' && names[i] === g.name()) return true;
+      for (let i = 0; i < names.length; i++) if (types[i] === 'markdown' && sameName(names[i], g.name())) return true;
       return false;
     }
     function noteInBundle(g) {
       const kids = g.children;
       const names = kids.name(), types = kids.recordType(), uuids = kids.uuid();
-      for (let i = 0; i < names.length; i++) if (types[i] === 'markdown' && names[i] === g.name()) return rec(uuids[i]);
+      for (let i = 0; i < names.length; i++) if (types[i] === 'markdown' && sameName(names[i], g.name())) return rec(uuids[i]);
       return null;
     }
     // Stellt sicher, dass ein Eintrag in einem eigenen Ordner liegt, und gibt den Ordner zurück
     function ensureBundle(md) {
       const g = md.locationGroup();
-      if (g.name() === md.name() && g.recordType() === 'group') return g;
+      if (sameName(g.name(), md.name()) && g.recordType() === 'group') return g;
       const bundle = dt.createRecordWith({ name: md.name(), type: 'group' }, { in: g });
       dt.move({ record: md, to: bundle });
       return bundle;
@@ -316,13 +332,13 @@ enum Scripts {
           if (n.kind !== 'group') continue;
           n.children = depth < 20 ? build(n.uuid, depth + 1) : [];
           // Eintrags-Ordner erkennen: Ordner mit gleichnamigem Markdown-Dokument
-          const md = n.children.find(c => c.kind === 'note' && c.name === n.name);
+          const md = n.children.find(c => c.kind === 'note' && sameName(c.name, n.name));
           if (md) {
             n.kind = 'bundle';
             n.note = md.uuid;
             n.modified = md.modified || n.modified;
             n.children = n.children.filter(c => c !== md);
-            n.hasPdf = n.children.some(c => c.kind === 'pdf' && c.name === n.name);
+            n.hasPdf = n.children.some(c => c.kind === 'pdf' && sameName(c.name, n.name));
           }
         }
         return list;
@@ -368,7 +384,7 @@ enum Scripts {
       try { text = r.plainText(); } catch (e) { text = null; }
       const g = r.locationGroup();
       return { uuid: r.uuid(), name: r.name(), type: r.recordType(), path, text, modified: iso(r.modificationDate()),
-               group: g.uuid(), bundle: g.name() === r.name() && g.recordType() === 'group' };
+               group: g.uuid(), bundle: sameName(g.name(), r.name()) && g.recordType() === 'group' };
     }
     """#
 
@@ -389,13 +405,13 @@ enum Scripts {
       if (name && r.name() !== name) {
         const g = r.locationGroup();
         const oldName = r.name();
-        const wasBundle = g.name() === oldName && g.recordType() === 'group';
+        const wasBundle = sameName(g.name(), oldName) && g.recordType() === 'group';
         r.name = name;
         if (wasBundle) {
           g.name = name;
           // Die PDF-Fassung heißt wie der Eintrag
           const kids = g.children, n = kids.name(), t = kids.recordType(), u = kids.uuid();
-          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && n[i] === oldName) rec(u[i]).name = name;
+          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && sameName(n[i], oldName)) rec(u[i]).name = name;
         }
         treeChanged = true;
       }
@@ -446,17 +462,17 @@ enum Scripts {
         if (md) {
           md.name = name;
           const kids = r.children, n = kids.name(), t = kids.recordType(), u = kids.uuid();
-          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && n[i] === old) rec(u[i]).name = name;
+          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && sameName(n[i], old)) rec(u[i]).name = name;
         }
       } else {
         const g = r.locationGroup();
-        const wasBundle = g.name() === old && g.recordType() === 'group' && r.recordType() === 'markdown';
+        const wasBundle = sameName(g.name(), old) && g.recordType() === 'group' && r.recordType() === 'markdown';
         r.name = name;
         if (wasBundle) {
           // Ordner und PDF-Fassung heißen immer wie der Eintrag
           g.name = name;
           const kids = g.children, n = kids.name(), t = kids.recordType(), u = kids.uuid();
-          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && n[i] === old) rec(u[i]).name = name;
+          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && sameName(n[i], old)) rec(u[i]).name = name;
         }
       }
       return { ok: true };
@@ -467,13 +483,16 @@ enum Scripts {
     function main(argv) {
       const [uuid, to] = argv;
       let r = rec(uuid);
-      // Ein Eintrag in seinem eigenen Ordner wandert samt Ordner
+      const dest = rec(to);
+      // Ein Eintrag in seinem eigenen Ordner wandert samt Ordner – aber nie in einen
+      // Ordner, der darin liegt (sonst entstünden ineinander verschachtelte Eintrags-Ordner)
       if (r.recordType() === 'markdown') {
         const g = r.locationGroup();
-        if (g.name() === r.name() && g.recordType() === 'group') r = g;
+        if (sameName(g.name(), r.name()) && g.recordType() === 'group' && !inside(dest, g)) r = g;
       }
-      if (r.uuid() === to) return { ok: false };
-      dt.move({ record: r, to: rec(to) });
+      if (r.uuid() === to || r.uuid() === r.locationGroup().uuid()) return { ok: false };
+      if (r.locationGroup().uuid() === to) return { ok: true };
+      dt.move({ record: r, to: dest });
       return { ok: true };
     }
     """#
@@ -483,7 +502,7 @@ enum Scripts {
       let r = rec(argv[0]);
       if (r.recordType() === 'markdown') {
         const g = r.locationGroup();
-        if (g.name() === r.name() && g.recordType() === 'group') r = g;
+        if (sameName(g.name(), r.name()) && g.recordType() === 'group') r = g;
       }
       dt.move({ record: r, to: r.database().trashGroup() });
       return { ok: true };
@@ -516,10 +535,10 @@ enum Scripts {
     function main(argv) {
       const md = rec(argv[0]);
       const g = md.locationGroup();
-      const isBundle = g.name() === md.name() && g.recordType() === 'group';
+      const isBundle = sameName(g.name(), md.name()) && g.recordType() === 'group';
       if (!isBundle) return { bundle: false, pdf: null, name: md.name() };
       const kids = g.children, n = kids.name(), t = kids.recordType(), u = kids.uuid();
-      for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && n[i] === md.name()) return { bundle: true, pdf: u[i], group: g.uuid(), name: md.name() };
+      for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && sameName(n[i], md.name())) return { bundle: true, pdf: u[i], group: g.uuid(), name: md.name() };
       return { bundle: true, pdf: null, group: g.uuid(), name: md.name() };
     }
     """#
@@ -554,6 +573,64 @@ enum Scripts {
     }
     """#
 
+    // Verschachtelte Eintrags-Ordner („X/X/X“, entstanden beim wiederholten Ablegen als PDF)
+    // zusammenführen: alles wandert in den äußersten Ordner, leere Zwischenordner und ältere
+    // PDF-Fassungen gleichen Namens kommen in den Papierkorb von DEVONthink.
+    static let repairNesting = #"""
+    function main(argv) {
+      const d = db(argv[0]);
+      const scope = argv[1] || '';
+      const trashU = d.trashGroup().uuid();
+      const P = d.parents;
+      const pu = P.uuid(), pn = P.name(), pt = P.recordType();
+      let pp; try { pp = P.locationGroup.uuid(); } catch (e) { pp = pu.map(x => { try { return dt.getRecordWithUuid(x).locationGroup().uuid(); } catch (e2) { return null; } }); }
+      const nameOf = {}, parentOf = {};
+      for (let i = 0; i < pu.length; i++) if (pt[i] === 'group') { nameOf[pu[i]] = pn[i]; parentOf[pu[i]] = pp[i]; }
+      const sameAsParent = (u) => { const p = parentOf[u]; return p && nameOf[p] !== undefined && sameName(nameOf[u], nameOf[p]); };
+      const ancestors = (u) => { const out = []; let p = parentOf[u]; for (let i = 0; i < 60 && p; i++) { out.push(p); p = parentOf[p]; } return out; };
+      const tops = new Set();
+      for (const u of Object.keys(nameOf)) {
+        if (!sameAsParent(u)) continue;
+        const up = ancestors(u);
+        if (up.includes(trashU)) continue;
+        if (scope && !up.includes(scope)) continue;
+        let t = parentOf[u];
+        while (sameAsParent(t)) t = parentOf[t];
+        tops.add(t);
+      }
+      const log = [];
+      let merged = 0, pdfs = 0;
+      for (const t of tops) {
+        const top = rec(t);
+        const name = top.name();
+        // Kette der gleichnamigen Ordner darunter (Eltern vor Kindern)
+        const chain = [];
+        const walk = (g) => { for (const c of g.children()) if (c.recordType() === 'group' && sameName(c.name(), name)) { chain.push(c); walk(c); } };
+        walk(top);
+        if (!chain.length) continue;
+        // Nur Eintrags-Ordner: irgendwo in der Kette liegt der gleichnamige Eintrag
+        if (![top].concat(chain).some(g => noteInBundle(g))) continue;
+        // Von innen nach außen: Inhalt in den äußersten Ordner, leere Hülle in den Papierkorb
+        for (const g of chain.slice().reverse()) {
+          for (const c of g.children()) {
+            if (c.recordType() === 'group' && sameName(c.name(), name)) continue;
+            dt.move({ record: c, to: top });
+          }
+          if (g.children().length === 0) { dt.move({ record: g, to: d.trashGroup() }); merged++; }
+        }
+        // Mehrere PDF-Fassungen: die neueste bleibt
+        const kids = top.children();
+        const pdfKids = kids.filter(c => c.recordType() === 'PDF document' && sameName(c.name(), name));
+        if (pdfKids.length > 1) {
+          pdfKids.sort((a, b) => b.modificationDate().getTime() - a.modificationDate().getTime());
+          for (const old of pdfKids.slice(1)) { dt.move({ record: old, to: d.trashGroup() }); pdfs++; }
+        }
+        log.push(name);
+      }
+      return { merged, pdfs, entries: log };
+    }
+    """#
+
     // Zu Einträgen die PDF-Fassung finden (Eintrags-Ordner mit gleichnamiger PDF)
     static let companions = #"""
     function main(argv) {
@@ -564,9 +641,9 @@ enum Scripts {
           const r = dt.getRecordWithUuid(u);
           if (!r || r.recordType() !== 'markdown') continue;
           const g = r.locationGroup();
-          if (g.recordType() !== 'group' || g.name() !== r.name()) continue;
+          if (g.recordType() !== 'group' || !sameName(g.name(), r.name())) continue;
           const kids = g.children, n = kids.name(), t = kids.recordType(), id = kids.uuid();
-          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && n[i] === r.name()) { out[u] = id[i]; break; }
+          for (let i = 0; i < n.length; i++) if (t[i] === 'PDF document' && sameName(n[i], r.name())) { out[u] = id[i]; break; }
         } catch (e) {}
       }
       return out;

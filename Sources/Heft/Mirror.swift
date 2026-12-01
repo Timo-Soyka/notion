@@ -263,6 +263,8 @@ final class Mirror {
     /// Seit wann der Mac einen noch unvollständigen Auftrag kennt – gemessen auf der
     /// Uhr des Macs (ein offline geschriebener Auftrag käme sonst schon „zu alt“ an)
     private var firstSeen: [String: Date] = [:]
+    /// Verschachtelte Eintrags-Ordner schon geprüft (einmal nach dem Start, danach nach jedem Auftrag vom iPad)
+    private var nestingChecked = false
     /// Wie oft ein Auftrag an einem vorübergehenden Fehler hängen blieb (Zeitüberschreitung …)
     private var attempts: [String: Int] = [:]
 
@@ -402,6 +404,17 @@ final class Mirror {
         // 2.+3. Stand aus DEVONthink in die Kopie. Klappt das nicht, bleibt das Verzeichnis,
         // wie es ist: Das iPad zeigt seine Änderungen weiter selbst an, bis die Kopie sie
         // enthält (Kennungen und erledigte Aufträge sind am Mac gesichert, siehe saveLocal).
+        // Ordner „X/X/X“ aus dem wiederholten Ablegen als PDF (ältere Fassungen) zusammenführen
+        if transientError == nil && (!nestingChecked || appliedAny) {
+            do {
+                let r = try dt.run(Scripts.repairNesting, [database, rootGroup]) as? [String: Any] ?? [:]
+                nestingChecked = true
+                let merged = r["merged"] as? Int ?? 0, pdfs = r["pdfs"] as? Int ?? 0
+                if merged + pdfs > 0 { log.append("Verschachtelte Ordner zusammengeführt: \(merged), alte PDF-Fassungen: \(pdfs)") }
+            } catch {
+                log.append("Ordner zusammenführen: \(error.localizedDescription)")
+            }
+        }
         let (tree, exported, removed) = try refreshCopy(database: database, rootGroup: rootGroup, files: &files)
 
         // 4. Verzeichnis und Einstellungen schreiben – nur, wenn sich etwas geändert hat
